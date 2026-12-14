@@ -31,6 +31,14 @@ from tests.unit_tests.test_utilities import Utils
 @pytest.fixture
 def model_parallel_cleanup(distributed_setup):
     """Initialize distributed state and clean up the topology created by each test."""
+    # distributed_setup drops the suite-wide NCCL_NVLS_ENABLE=0, so NCCL would set up NVLS
+    # (NVLink SHARP) multicast for every communicator. On the H100 CI runners, that setup for
+    # this file's short-lived 2-rank sub-groups sometimes fails on one rank with CUDA error 999.
+    # Its peers then block in NCCL communicator init, which no watchdog covers, until the job
+    # times out (#9572). These tests check data-parallel placements and losses, not NCCL
+    # algorithms, so turn NVLS off. NCCL reads the variable when the process creates its first
+    # communicator; in CI this file runs alone in its own bucket.
+    os.environ["NCCL_NVLS_ENABLE"] = "0"
     yield
     destroy_model_parallel()
 
